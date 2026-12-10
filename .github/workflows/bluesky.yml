@@ -41,4 +41,9 @@ jobs:
         env:
           PAGES_URL: ${{ steps.pages.outputs.base_url }}
           BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
-        run: python scripts/post_bluesky.py --base-url "$PAGES_URL"
+        run: |
+          if [ -z "$BLUESKY_APP_PASSWORD" ]; then
+            echo "::warning::The BLUESKY_APP_PASSWORD secret is not set; skipping the post."
+            exit 0
+          fi
+          python scripts/post_bluesky.py --base-url "$PAGES_URL"
