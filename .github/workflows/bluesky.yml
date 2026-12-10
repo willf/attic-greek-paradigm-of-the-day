@@ -1,0 +1,44 @@
+name: Post the daily paradigm to Bluesky
+
+on:
+  schedule:
+    - cron: '13 0 * * *'
+      timezone: America/Detroit
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview the post without signing in or publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pages: read
+
+concurrency:
+  group: daily-bluesky-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+        id: pages
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Preview today's post
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: python scripts/post_bluesky.py --base-url "$PAGES_URL" --dry-run
+      - name: Post today's paradigm
+        if: github.event_name == 'schedule' || !inputs.dry_run
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+        run: python scripts/post_bluesky.py --base-url "$PAGES_URL"
