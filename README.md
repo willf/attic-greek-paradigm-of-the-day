@@ -2,7 +2,7 @@
 
 A static site with 108 daily editions, one for each numbered section in Donald J. Mastronarde’s six [AtticGreek.org collections](http://atticgreek.org/paradigms/paradigmsNouns.html). The cards cover singular and plural forms and retain variant forms. Finite verb forms and their infinitives and participles share an edition where the source groups them together.
 
-The homepage switches editions at midnight in `America/Detroit`. For any valid `YYYY-MM-DD` date, the site takes the number of Gregorian calendar days from December 10, 2026 modulo the size of the collection. Open `/YYYY-MM-DD/` relative to the site root or add `?date=YYYY-MM-DD` to the homepage. The browser resolves it to a permanent URL of the form `/paradigm/noun-01/?date=2026-12-10`. Share that resolved URL on Bluesky. It has a pre-rendered 1200 × 630 preview image, and the page shows the complete paradigm with a screen-reader transcript.
+The homepage switches editions at midnight in `America/Detroit`. The 108 sections were shuffled once and repeat in the order saved in `rotation.txt`. For any valid `YYYY-MM-DD` date, the site takes the number of Gregorian calendar days from December 10, 2026 modulo the size of the collection. Open `/YYYY-MM-DD/` relative to the site root or add `?date=YYYY-MM-DD` to the homepage. The browser resolves it to a permanent URL of the form `/paradigm/noun-01/?date=2026-12-10`. Share that resolved URL on Bluesky. It has a pre-rendered 1200 × 630 preview image, and the page shows the complete paradigm with a screen-reader transcript.
 
 ## GitHub Pages
 
@@ -33,4 +33,4 @@ The local server serves `/?date=YYYY-MM-DD` for date testing. GitHub Pages also 
 
 Gentium is bundled under the SIL Open Font License for reliable polytonic Greek rendering. Linux builds also use Liberation Sans (`fonts-liberation`), and macOS builds use Arial if Liberation Sans is unavailable. The `GREEK_FONT`, `SANS_FONT`, and `BOLD_FONT` environment variables can override the font paths.
 
-The data snapshot is `paradigms.json`. To regenerate it, install `lxml` and use `python scripts/import_tables.py SOURCE_DIRECTORY > paradigms.json` with local copies of all six source HTML files. Review changes to the rotation order before publishing because the order determines the assignments for dated links.
+The data snapshot is `paradigms.json`. To regenerate it, install `lxml` and use `python scripts/import_tables.py SOURCE_DIRECTORY > paradigms.json` with local copies of all six source HTML files. Keep the order in `rotation.txt` stable because it determines the assignments for dated links.
