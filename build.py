@@ -17,8 +17,8 @@ from paradigms import BERKELEY_PAGES, PARADIGMS
 HERE = Path(__file__).resolve().parent
 DIST = HERE / "dist"
 SITE_NAME = "Attic Greek Paradigm of the Day"
-START = date(2026, 12, 10)
-END = date(2031, 12, 31)
+EPOCH = date(2026, 12, 10)
+PUBLISHED_THROUGH = date(2031, 12, 31)
 
 INK = "#202c26"
 GREEN = "#284b3d"
@@ -164,9 +164,17 @@ def document(title, body, *, extra_head="", attributes=""):
 '''
 
 
-def masthead(day=None):
+def masthead(day=None, dynamic=False):
     stamp = f'<time datetime="{day}">{day:%B} {day.day}, {day.year}</time>' if day else ""
+    if dynamic:
+        stamp = '<time></time>'
     return f'<header class="masthead"><p class="name">{SITE_NAME}</p>{stamp}</header>'
+
+
+def date_route(mode):
+    slugs = " ".join(entry.slug for entry in PARADIGMS)
+    return (f' data-date-route="{mode}" data-epoch="{EPOCH}"'
+            f' data-published-through="{PUBLISHED_THROUGH}" data-paradigms="{escape(slugs)}"')
 
 
 def transcript(entry):
@@ -185,30 +193,40 @@ def transcript(entry):
 
 
 def day_page(day, entry, images, origin):
-    canonical = f"{origin}/{day}/"
     title = f"{entry.lemma} · {SITE_NAME}"
-    description = f"{entry.lemma} ({entry.gloss}) · {entry.pattern}. {day:%B} {day.day}, {day.year}."
+    description = f"{entry.lemma} ({entry.gloss}) · {entry.pattern}."
+    if day:
+        description += f" {day:%B} {day.day}, {day.year}."
     social_name, (social_width, social_height) = images["social"]
     scope = "singular forms" if len(entry.tables) > 1 else "paradigm"
     metadata = {
         "og:type": "website", "og:site_name": SITE_NAME, "og:title": title,
-        "og:description": description, "og:url": canonical,
+        "og:description": description,
         "og:image": f"{origin}/images/{social_name}", "og:image:type": "image/png",
         "og:image:width": str(social_width), "og:image:height": str(social_height),
         "og:image:alt": f"{entry.lemma}, {entry.gloss}. {entry.pattern}, {scope}.",
     }
+    if day:
+        metadata["og:url"] = f"{origin}/{day}/"
     head = "\n".join(f'<meta property="{key}" content="{escape(value)}">'
                      for key, value in metadata.items())
-    head += f'\n<link rel="canonical" href="{escape(canonical)}">'
     head += f'\n<meta name="description" content="{escape(description)}">'
+    attributes = ""
+    if day:
+        head += f'\n<link rel="canonical" href="{escape(metadata["og:url"])}">'
+    else:
+        head += '\n<script src="/today.js" defer></script>'
+        attributes = date_route("paradigm") + f' data-paradigm="{escape(entry.slug)}"'
 
     desktop_name, (width, height) = images["desktop"]
     mobile_name, (mobile_width, mobile_height) = images["mobile"]
     reference = f"https://atticgreek.org/paradigms/paradigms{entry.collection}.html"
     berkeley = ("https://ucbclassics.dreamhosters.com/ancgreek/paradigmsU/"
                 f"paradigmtables{BERKELEY_PAGES[entry.collection]}BOM.html")
-    body = f'''{masthead(day)}
-<main>
+    content_start = '<div data-paradigm-content>' if day is None else ''
+    content_end = '</div><p id="status"></p>' if day is None else ''
+    body = f'''{masthead(day, dynamic=day is None)}
+{content_start}<main>
   <div class="sr-only">
     <h1 lang="grc">{escape(entry.lemma)}</h1>
     <p>{escape(entry.gloss)}. {entry.kind}. {escape(entry.pattern)}.</p>
@@ -221,8 +239,8 @@ def day_page(day, entry, images, origin):
     </picture>
   </figure>
 </main>
-<footer>Donald J. Mastronarde’s paradigms at <a href="{reference}">AtticGreek.org</a> and <a href="{berkeley}">Berkeley</a>.</footer>'''
-    return document(title, body, extra_head=head)
+<footer>Donald J. Mastronarde’s paradigms at <a href="{reference}">AtticGreek.org</a> and <a href="{berkeley}">Berkeley</a>.</footer>{content_end}'''
+    return document(title, body, extra_head=head, attributes=attributes)
 
 
 def build(origin):
@@ -234,23 +252,31 @@ def build(origin):
 
     cards = [{variant: render(entry, images, variant) for variant in ("desktop", "mobile", "social")}
              for entry in PARADIGMS]
-    for offset in range((END - START).days + 1):
-        day = START + timedelta(days=offset)
+    # Retain the date-only URLs already published with their own metadata.
+    for offset in range((PUBLISHED_THROUGH - EPOCH).days + 1):
+        day = EPOCH + timedelta(days=offset)
         index = offset % len(PARADIGMS)
         directory = DIST / day.isoformat()
         directory.mkdir(exist_ok=True)
         (directory / "index.html").write_text(day_page(day, PARADIGMS[index], cards[index], origin), encoding="utf-8")
 
+    for entry, entry_images in zip(PARADIGMS, cards, strict=True):
+        directory = DIST / "paradigm" / entry.slug
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "index.html").write_text(day_page(None, entry, entry_images, origin), encoding="utf-8")
+
     home = document(SITE_NAME, f'''{masthead()}
 <main>
   <p id="status">Opening today’s paradigm…</p>
   <noscript><p>Enable JavaScript to open today’s paradigm automatically.</p></noscript>
-</main>''', extra_head='<script src="/today.js"></script>',
-        attributes=f' data-first="{START}" data-last="{END}"')
+</main>''', extra_head='<script src="/today.js" defer></script>', attributes=date_route("home"))
     (DIST / "index.html").write_text(home, encoding="utf-8")
-    (DIST / "404.html").write_text(document("Paradigm unavailable", f'''{masthead()}
-<main><h1>Paradigm unavailable</h1><p>There is no paradigm for this date.</p></main>'''), encoding="utf-8")
-    print(f"Built {(END - START).days + 1} editions and {len(cards) * 3} PNG images in {DIST}")
+    fallback = document(SITE_NAME, f'''{masthead()}
+<main><p id="status">There is no paradigm for this date.</p></main>''',
+        extra_head='<script src="/today.js" defer></script>', attributes=date_route("fallback"))
+    (DIST / "404.html").write_text(fallback, encoding="utf-8")
+    print(f"Built {len(cards)} recurring paradigms, {(PUBLISHED_THROUGH - EPOCH).days + 1} original editions,"
+          f" and {len(cards) * 3} PNG images in {DIST}")
 
 
 if __name__ == "__main__":
