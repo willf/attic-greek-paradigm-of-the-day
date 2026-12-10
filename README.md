@@ -2,7 +2,7 @@
 
 A static site with 108 daily editions, one for each numbered section in Donald J. Mastronarde’s six [AtticGreek.org collections](http://atticgreek.org/paradigms/paradigmsNouns.html). The cards cover singular and plural forms and retain variant forms. Finite verb forms and their infinitives and participles share an edition where the source groups them together.
 
-The homepage switches editions at midnight in `America/Detroit`. The 108 sections were shuffled once and repeat in the order saved in `rotation.txt`. For any valid `YYYY-MM-DD` date, the site takes the number of Gregorian calendar days from December 10, 2026 modulo the size of the collection. Open `/YYYY-MM-DD/` relative to the site root or add `?date=YYYY-MM-DD` to the homepage. The browser resolves it to a permanent URL of the form `/paradigm/noun-01/?date=2026-12-10`. Share that resolved URL on Bluesky. It has a pre-rendered 1200 × 630 preview image, and the page shows the complete paradigm with a screen-reader transcript.
+The homepage switches editions at midnight in `America/Detroit`. The 108 sections were shuffled once and repeat in the order saved in `rotation.txt`. For any valid `YYYY-MM-DD` date, the site takes the number of Gregorian calendar days from December 10, 2026 modulo the size of the collection. Open `/YYYY-MM-DD/` relative to the site root or add `?date=YYYY-MM-DD` to the homepage. The browser resolves it to a permanent URL of the form `/paradigm/noun-01/?date=2026-12-10`. Share that resolved URL on Bluesky. Its 1200 × 630 preview contains the complete paradigm, and the page has larger images and a screen-reader transcript.
 
 ## GitHub Pages
 
@@ -17,7 +17,7 @@ The site build is written to `dist/`. The Pages workflow publishes the generated
 1. In the settings for `@atticparadigmbot.bsky.social`, create a Bluesky **app password**. Add it as an environment secret in **Settings → Environments → github-pages** with the name `BLUESKY_APP_PASSWORD`.
 2. After the site has deployed, run **Post the daily paradigm to Bluesky** from the Actions tab with **dry_run** enabled to verify the text, link, and image. Clear **dry_run** for a live manual post.
 
-The workflow is scheduled for **12:13 a.m. Eastern** daily. It reads the published rotation and attaches that day’s dated permalink and image as a Bluesky link card. A stable record key per date prevents a rerun from creating a second post. GitHub may queue scheduled runs, and it disables schedules in public repositories after 60 days without repository activity.
+The workflow is scheduled for **12:13 a.m. Eastern** daily. It reads the published rotation, attaches the complete paradigm as one or more images, and includes a clickable link to the dated edition. A stable record key per date prevents a rerun from creating a second post. GitHub may queue scheduled runs, and it disables schedules in public repositories after 60 days without repository activity.
 
 ## Build locally
 

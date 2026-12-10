@@ -21,6 +21,9 @@ LABEL = "#43564c"
 HERO = "#e5ece2"
 PAPER = "#fbfbf5"
 RULE = "#c8d1c7"
+SOCIAL_SIZE = (1200, 630)
+POST_HEIGHT = 2000
+TABLE_GAP = 27
 
 MAC_FONTS = Path("/System/Library/Fonts/Supplemental")
 LINUX_FONTS = Path("/usr/share/fonts/truetype/liberation")
@@ -49,6 +52,7 @@ def text_face(text, default):
                           for char in text) else default
 
 
+@lru_cache(maxsize=8192)
 def wrap(value, face, size, width):
     lines = []
     rest = ""
@@ -70,7 +74,7 @@ def write(draw, position, value, face, size, width, fill=INK):
     draw.text(position, value, font=font(face, size), fill=fill, anchor="lm")
 
 
-def draw_table(draw, table, padding, y, width, mobile=False, limit=None):
+def draw_table(draw, table, padding, y, width, mobile=False):
     label_width = int(width * (0.25 if len(table.columns) > 1 else 0.31))
     column_width = (width - label_width) / len(table.columns)
     heading_size = 25 if mobile else 24
@@ -91,7 +95,7 @@ def draw_table(draw, table, padding, y, width, mobile=False, limit=None):
     if draw:
         draw.line((padding, y, padding + width, y), fill=GREEN, width=2)
 
-    for label, *forms in table.rows[:limit]:
+    for label, *forms in table.rows:
         label_lines = wrap(label, "sans", 24, label_width - 12)
         form_lines = [wrap(value, "greek", form_size, column_width - 12) for value in forms]
         row_height = max(55, 13 + 28 * len(label_lines), 16 + 44 * max(map(len, form_lines)))
@@ -110,48 +114,121 @@ def draw_table(draw, table, padding, y, width, mobile=False, limit=None):
     return y
 
 
-def render(entry, directory, variant):
-    mobile = variant == "mobile"
-    social = variant == "social"
-    width, padding = (700, 34) if mobile else (1200, 64)
+def header(entry, draw, width, padding):
     content_width = width - 2 * padding
-    pattern_size = 30
+    pattern_size = 28
     pattern_face = text_face(entry.pattern, "sans")
-    pattern_lines = wrap(entry.pattern, pattern_face, pattern_size, content_width)
-    hero_height = 179 + len(pattern_lines) * 36
-    tables = entry.tables[:1] if social else entry.tables
-    limit = 3 if social else None
+    pattern_width = font(pattern_face, pattern_size).getlength(entry.pattern)
+    lemma_width = font("greek", 65).getlength(entry.lemma)
+    inline = width >= 900 and lemma_width + pattern_width + 40 <= content_width
+    pattern_lines = [entry.pattern] if inline else wrap(entry.pattern, pattern_face, pattern_size, content_width)
+    height = 96 if inline else 94 + len(pattern_lines) * 34
+    if draw:
+        draw.rectangle((0, 0, width, height), fill=HERO)
+        draw.line((0, height, width, height), fill=RULE, width=2)
+        write(draw, (padding, 42), entry.lemma, "greek", 65, content_width, GREEN)
+        pattern_x = width - padding - pattern_width if inline else padding
+        pattern_y = 48 if inline else 92
+        for i, line in enumerate(pattern_lines):
+            write(draw, (pattern_x, pattern_y + i * 34), line, pattern_face, pattern_size, content_width, LABEL)
+    return height
 
-    def grids(draw):
-        y = hero_height + 25
+
+def grid(entry, columns, draw, column_width, padding, mobile=False):
+    width = 2 * padding + len(columns) * column_width + (len(columns) - 1) * padding
+    top = header(entry, draw, width, padding) + 19
+    height = top
+    for index, tables in enumerate(columns):
+        y = top
+        x = padding + index * (column_width + padding)
         for table in tables:
-            y = draw_table(draw, table, padding, y, content_width, mobile, limit) + 32
-        return y
+            y = draw_table(draw, table, x, y, column_width, mobile) + TABLE_GAP
+        height = max(height, y)
+    return width, height
 
-    measured_height = grids(None)
-    height = max(measured_height, 630) if social else measured_height
-    image = Image.new("RGB", (width, height), PAPER)
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, width, hero_height), fill=HERO)
-    draw.line((0, hero_height, width, hero_height), fill=RULE, width=2)
-    write(draw, (padding, 42), SITE_NAME if social else entry.kind.upper(), "bold", 24, content_width, GREEN)
-    write(draw, (padding, 113), entry.lemma, "greek", 90, content_width, GREEN)
-    for i, line in enumerate(pattern_lines):
-        write(draw, (padding, 173 + i * 36), line, pattern_face, pattern_size, content_width, LABEL)
-    end = grids(draw)
-    if social:
-        note_y = min(end - 12, height - 17)
-        write(draw, (padding, note_y), "Full paradigm on the site", "sans", 22, content_width, LABEL)
-        if height > 630:
-            scaled_width = round(width * 630 / height)
-            card = Image.new("RGB", (1200, 630), PAPER)
-            card.paste(image.resize((scaled_width, 630), Image.Resampling.LANCZOS),
-                       ((1200 - scaled_width) // 2, 0))
-            image = card
 
+def save_image(entry, directory, variant, image):
     filename = f"{entry.slug}-{variant}.png"
     image.save(directory / filename, optimize=True)
     return filename, image.size
+
+
+def render(entry, directory, variant, tables=None):
+    mobile = variant == "mobile"
+    width, padding = (700, 34) if mobile else (1200, 64)
+    columns = (entry.tables if tables is None else tables,)
+    column_width = width - 2 * padding
+    size = grid(entry, columns, None, column_width, padding, mobile)
+    image = Image.new("RGB", size, PAPER)
+    grid(entry, columns, ImageDraw.Draw(image), column_width, padding, mobile)
+    return save_image(entry, directory, variant, image)
+
+
+def social_layout(entry):
+    # Keep whole tables together and choose the layout that needs the least shrinking.
+    best = None
+    best_scale = 0
+    padding = 32
+    for count in range(1, min(4, len(entry.tables)) + 1):
+        per_column, extra = divmod(len(entry.tables), count)
+        columns = []
+        start = 0
+        for index in range(count):
+            end = start + per_column + (index < extra)
+            columns.append(entry.tables[start:end])
+            start = end
+        for column_width in (max(360, (SOCIAL_SIZE[0] - (count + 1) * padding) // count), 520, 760):
+            width, height = grid(entry, columns, None, column_width, padding)
+            scale = min(SOCIAL_SIZE[0] / width, SOCIAL_SIZE[1] / height)
+            if scale > best_scale:
+                best = (columns, column_width, padding, (width, height))
+                best_scale = scale
+    return best
+
+
+def render_social(entry, directory):
+    columns, column_width, padding, size = social_layout(entry)
+    image = Image.new("RGB", size, PAPER)
+    grid(entry, columns, ImageDraw.Draw(image), column_width, padding)
+    scale = min(SOCIAL_SIZE[0] / image.width, SOCIAL_SIZE[1] / image.height)
+    scaled = round(image.width * scale), round(image.height * scale)
+    image = image.resize(scaled, Image.Resampling.LANCZOS)
+    card = Image.new("RGB", SOCIAL_SIZE, PAPER)
+    card.paste(image, ((card.width - image.width) // 2, 0))
+    return save_image(entry, directory, "social-full", card)
+
+
+def post_images(entry, directory, desktop):
+    _, (_, height) = desktop
+    if height <= POST_HEIGHT:
+        files = [desktop]
+    else:
+        width, padding = 1200, 64
+        column_width = width - 2 * padding
+        top = header(entry, None, width, padding) + 19
+        used = top
+        sheets = [[]]
+        for table in entry.tables:
+            span = draw_table(None, table, padding, 0, column_width) + TABLE_GAP
+            if used + span > POST_HEIGHT:
+                sheets.append([])
+                used = top
+            sheets[-1].append(table)
+            used += span
+        if len(sheets) > 4 or any(not sheet for sheet in sheets):
+            raise ValueError(f"{entry.slug} does not fit in four Bluesky images.")
+        files = [render(entry, directory, f"post-{number}", tables)
+                 for number, tables in enumerate(sheets, start=1)]
+
+    photos = []
+    for number, (filename, (width, height)) in enumerate(files, start=1):
+        if height > POST_HEIGHT or (directory / filename).stat().st_size > 2_000_000:
+            raise ValueError(f"{filename} exceeds the Bluesky image limits.")
+        title = f"{entry.lemma}. {entry.pattern}."
+        scope = f"Part {number} of {len(files)}." if len(files) > 1 else "Complete paradigm."
+        photos.append({"path": f"images/{filename}", "width": width, "height": height,
+                       "alt": f"{title} {scope} The linked page has a text transcription."})
+    return photos
 
 
 def transcript(entry):
@@ -203,7 +280,7 @@ def page(entry, images, base, prefix):
     title = f"{entry.lemma} · {SITE_NAME}"
     description = f"{entry.pattern}. {entry.kind} paradigm."
     social_file, (social_width, social_height) = images["social"]
-    alt = f"{entry.lemma}. {entry.pattern}. Excerpt of the paradigm."
+    alt = f"{entry.lemma}. {entry.pattern}. Complete paradigm."
     metadata = {
         "og:type": "website", "og:site_name": SITE_NAME, "og:title": title,
         "og:description": description, "og:image": f"{base}/images/{social_file}",
@@ -244,8 +321,10 @@ def build(base, output):
 
     editions = []
     for entry in PARADIGMS:
-        cards = {variant: render(entry, images, variant) for variant in ("desktop", "mobile", "social")}
+        cards = {variant: render(entry, images, variant) for variant in ("desktop", "mobile")}
+        cards["social"] = render_social(entry, images)
         edition, record = page(entry, cards, base, prefix)
+        record["post_images"] = post_images(entry, images, cards["desktop"])
         folder = output / "paradigm" / entry.slug
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "index.html").write_text(edition, encoding="utf-8")
@@ -257,7 +336,7 @@ def build(base, output):
     rotation = {"epoch": EPOCH.isoformat(), "timezone": TIME_ZONE, "paradigms": editions}
     (output / "rotation.json").write_text(json.dumps(rotation, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (output / ".nojekyll").touch()
-    print(f"Built {len(editions)} paradigms and {len(editions) * 3} PNGs in {output}")
+    print(f"Built {len(editions)} paradigms in {output}")
 
 
 if __name__ == "__main__":

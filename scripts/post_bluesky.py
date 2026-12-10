@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 HANDLE = "atticparadigmbot.bsky.social"
 PDS = "https://bsky.social"
 COLLECTION = "app.bsky.feed.post"
-MAX_THUMBNAIL = 1_000_000
+MAX_IMAGE = 2_000_000
 TIMEOUT = 25
 ALPHABET = "234567abcdefghijklmnopqrstuvwxyz"
 
@@ -61,9 +61,9 @@ def record_exists(token, repo, key):
 
 def fetch_image(url):
     with urlopen(url, timeout=TIMEOUT) as response:
-        image = response.read(MAX_THUMBNAIL + 1)
-    if not image.startswith(b"\x89PNG\r\n\x1a\n") or len(image) > MAX_THUMBNAIL:
-        raise ValueError("Preview image must be a PNG under 1 MB.")
+        image = response.read(MAX_IMAGE + 1)
+    if not image.startswith(b"\x89PNG\r\n\x1a\n") or len(image) > MAX_IMAGE:
+        raise ValueError("Post images must be PNGs no larger than 2 MB.")
     return image
 
 
@@ -82,15 +82,25 @@ def post(base_url, selected_day=None, dry_run=False):
     if not re.fullmatch(r"[a-z]+-\d+", slug):
         raise ValueError("Unexpected paradigm identifier in the published rotation.")
     edition_url = f"{base_url}/paradigm/{slug}/?date={day}"
-    image = entry["image"]
-    if image != f"images/{slug}-social.png":
-        raise ValueError("Unexpected image path in the published rotation.")
-    image_url = f"{base_url}/{image}"
-    text = f"Attic Greek Paradigm of the Day\n\n{entry['lemma']} · {entry['pattern']}"
+    photos = entry.get("post_images", [])
+    if not 1 <= len(photos) <= 4:
+        raise ValueError("The published edition must provide one to four post images.")
+    for photo in photos:
+        if not re.fullmatch(rf"images/{slug}-(?:desktop|post-[1-4])\.png", photo["path"]):
+            raise ValueError("Unexpected image path in the published rotation.")
+    intro = f"Attic Greek Paradigm of the Day\n\n{entry['lemma']} · {entry['pattern']}\n\n"
+    text = intro + "View the dated edition"
+    link = {
+        "index": {"byteStart": len(intro.encode("utf-8")), "byteEnd": len(text.encode("utf-8"))},
+        "features": [{"$type": "app.bsky.richtext.facet#link", "uri": edition_url}],
+    }
 
     if dry_run:
-        fetch_image(image_url)
-        print(f"Would post to @{HANDLE}\n{text}\n{edition_url}\n{image_url}")
+        print(f"Would post to @{HANDLE}\n{text}\n{edition_url}")
+        for photo in photos:
+            image_url = f"{base_url}/{photo['path']}"
+            fetch_image(image_url)
+            print(f"Image: {image_url}")
         return
 
     password = os.environ.get("BLUESKY_APP_PASSWORD")
@@ -103,16 +113,18 @@ def post(base_url, selected_day=None, dry_run=False):
         print(f"The edition for {day} is already posted.")
         return
 
-    thumbnail = xrpc("com.atproto.repo.uploadBlob", token=token, blob=fetch_image(image_url))["blob"]
+    images = []
+    for photo in photos:
+        data = fetch_image(f"{base_url}/{photo['path']}")
+        blob = xrpc("com.atproto.repo.uploadBlob", token=token, blob=data)["blob"]
+        images.append({"image": blob, "alt": photo["alt"],
+                       "aspectRatio": {"width": photo["width"], "height": photo["height"]}})
     record = {
         "$type": COLLECTION,
         "text": text,
         "createdAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "embed": {
-            "$type": "app.bsky.embed.external",
-            "external": {"uri": edition_url, "title": entry["title"],
-                         "description": entry["description"], "thumb": thumbnail},
-        },
+        "facets": [link],
+        "embed": {"$type": "app.bsky.embed.images", "images": images},
     }
     try:
         result = xrpc("com.atproto.repo.createRecord", token=token,
