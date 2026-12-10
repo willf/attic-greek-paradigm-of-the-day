@@ -86,8 +86,7 @@ def header(draw, entry, width, height, padding, compact, social=False):
 
 
 def draw_table(draw, table, x, y, width, row_height, compact, caption):
-    mobile_person = compact and table.title == "Person"
-    label_width = round(width * (0.17 if mobile_person else 0.24))
+    label_width = round(width * (0.27 if caption or compact else 0.35))
     col_width = (width - label_width) / len(table.columns)
     label_size = 25 if compact else 24
     greek_size = 39 if compact else 37
@@ -105,8 +104,6 @@ def draw_table(draw, table, x, y, width, row_height, compact, caption):
     y += 45
     draw.line((x, y, x + width, y), fill=GREEN, width=2)
     for label, *forms in table.rows:
-        if mobile_person:
-            label = label.split()[0]
         middle = y + row_height / 2
         write(draw, (x, middle), label, "sans", label_size, LABEL, label_width - 13)
         for index, form in enumerate(forms):
