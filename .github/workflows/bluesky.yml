@@ -22,6 +22,9 @@ concurrency:
 jobs:
   post:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      deployment: false
     steps:
       - uses: actions/checkout@v6
         with:

@@ -14,7 +14,7 @@ The site build is written to `dist/`. The Pages workflow publishes the generated
 
 ## Daily Bluesky post
 
-1. In the settings for `@atticparadigmbot.bsky.social`, create a Bluesky **app password**. Add it in the GitHub repository under **Settings → Secrets and variables → Actions → New repository secret** with the name `BLUESKY_APP_PASSWORD`.
+1. In the settings for `@atticparadigmbot.bsky.social`, create a Bluesky **app password**. Add it as an environment secret in **Settings → Environments → github-pages** with the name `BLUESKY_APP_PASSWORD`.
 2. After the site has deployed, run **Post the daily paradigm to Bluesky** from the Actions tab with **dry_run** enabled to verify the text, link, and image. Clear **dry_run** for a live manual post.
 
 The workflow is scheduled for **12:13 a.m. Eastern** daily. It reads the published rotation and attaches that day’s dated permalink and image as a Bluesky link card. A stable record key per date prevents a rerun from creating a second post. GitHub may queue scheduled runs, and it disables schedules in public repositories after 60 days without repository activity.
